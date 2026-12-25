@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><title>衣档 · 设计资料库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4ef;color:#183832;font:18px "Microsoft Yahei"}header,section,article,footer{display:flex;align-items:center;justify-content:space-between}header{padding:24px 6%;background:#123c35;color:white;letter-spacing:2px}small{font-size:15px;color:#72827a}main{width:88%;margin:auto}h1{margin:38px 0 8px;font-size:36px}nav{margin:32px 0 20px}button,input{border:0;border-radius:9px;background:white;padding:13px 20px;font:inherit;color:inherit}button{cursor:pointer}button:hover{background:#d6ebdf}input{width:320px;border:1px solid #ccdad0}article{padding:15px 25px;background:white;border-bottom:1px solid #edf0ec;min-height:76px}article:first-of-type{background:#dce8de;min-height:52px;font-size:16px;border-radius:15px 15px 0 0}article>*{width:18%}article>*:first-child{width:55%}article>*:last-child{text-align:right;color:#407760}i{display:inline-block;background:#ecf4f2;color:#216354;font: bold 14px Arial;text-align:center;width:64px;padding:10px 0;margin-right:22px;border-radius:7px}.folder{cursor:pointer}.folder:hover{background:#f6faf5}.folder i{background:#ffedc4;color:#936535}footer{margin-top:24px}aside{text-align:center;padding:85px;background:white}
+</style>
+<div id="app"><header><b>衣档　 /　 服装企业云盘</b><span>设计部　 ·　 只读演示</span></header>
+<main><section><div><h1>{{current.title}}</h1><small>设计资料库　 /　 样例目录</small></div><input v-model="q" placeholder="在当前目录搜索文件名"></section>
+<nav><span v-for="(item,k) in path"><span v-if="k">　 /　 </span><button @click="load(path.slice(0,k+1))">{{item.title}}</button></span></nav>
+<article><span>名称</span><span>类型</span><span>大小</span><span>查看方式</span></article>
+<article v-for="f in shown" :key="f.id" :class="{folder:!f.type}" @click="!f.type && load(path.concat(f))"><b><i>{{f.type?f.title.split('.').pop().toUpperCase():'DIR'}}</i>{{f.title}}</b><span>{{f.type?'文件':'文件夹'}}</span><span>{{f.type?f.size+' KB':'—'}}</span><span>{{f.type?'仅元数据':'进入目录 →'}}</span></article>
+<aside v-if="!shown.length">{{error || (q?'当前目录没有匹配项':'此目录暂无资料')}}</aside>
+<footer><b>显示 {{shown.length}} / {{files.length}} 项</b><small>虚构数据　 ·　 仅显示有效记录</small></footer></main></div>
+<script src="vue.min.js"></script><script>
+new Vue({el:'#app',data:{path:[{id:0,title:'全部资料'}],files:[],q:'',error:'',seq:0},
+computed:{current(){return this.path[this.path.length-1]},shown(){return this.files.filter(f=>f.title.toLowerCase().includes(this.q.trim().toLowerCase()))}},
+mounted(){this.load(this.path)},methods:{async load(path){
+ const seq=++this.seq;
+ this.q=''; this.path=path; this.files=[]; this.error='读取中…';
+ try{
+  const resp=await fetch('/api/files?parent='+this.current.id);
+  if(!resp.ok)throw Error();
+  const rows=await resp.json();
+  if(seq===this.seq){this.files=rows;this.error=''}
+ }catch(e){if(seq===this.seq)this.error='读取失败，请检查数据库连接'}
+}}})
+</script></html>
