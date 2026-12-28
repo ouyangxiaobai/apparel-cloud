@@ -1,18 +1,38 @@
-# 服装企业云盘 · 同名文件与目录查询
+# 服装企业云盘
 
-[99源码网 · 服装企业云盘项目介绍](https://ym.maptoface.com/archives/61071)
+[99源码网 · 项目详情](https://ym.maptoface.com/archives/61071)
 
-春季和秋季都交了一份“尺码表.xlsx”。只看名字，无法判断设计师想找哪份资料。这个仓库用一个可运行的本地演示，带你从页面上的目录路径追到 MySQL 的父子记录。
+服装企业按季节、款式和打样批次归档设计资料。员工通过目录查找面料图片和尺码表，管理员维护部门、角色和菜单权限。本仓库保留原系统的部分前后端源码及数据库结构，并提供可独立运行的目录查询示例。
 
-## 目录与运行范围
+## 原系统运行截图
 
-- demo 是为本次开源新增的独立 Spring Boot 2.5.1 + Vue 2.7.16 只读示例。无需 Node，页面从本地加载 Vue。下方八张截图均来自本地实测，数据为虚构样例，大小按 KB 展示。
-- schema.sql 提取原库 21 张表的结构，demo.sql 仅填充 tb_file。没有真实资料、账号或文件内容。
-- reference 中保留 mycloud-admin-windows 的 Java 和 Mapper、mycloud-window 服务端代码（含 HdfsConn）及部分 Vue 目录和分享页面，便于对照阅读。可从 FileEntity、FileDao.xml 和 AppFileController 跟踪原项目。已移除部署配置、第三方服务凭据及外部预览服务，参考代码不构成可独立启动的完整集群。
-- 实测范围为本机只读查询。未联调 Hadoop、上传、下载、分享、登录或在线预览。请勿连接生产库或对公网开放。示例不做用户权限隔离。
+以下截图取自原系统管理后台。下文的本地示例只提供文件查询，不包含这些管理页面。
 
-## 在本机启动
+### 角色管理
 
+管理员可按角色名称检索记录，查看所属部门，再选择需要调整的角色。
+
+![角色列表与所属部门](roles.jpg)
+
+### 菜单权限
+
+编辑角色时，管理员通过树形菜单选择可用功能。部署时还需在服务端校验访问权限。
+
+![角色编辑页中的菜单权限树](permissions.jpg)
+
+## 架构与源码导航
+
+| 路径 | 内容与阅读入口 |
+| --- | --- |
+| reference/vue-projectManage-window | Vue 目录浏览和分享页面 |
+| reference/mycloud-window | 文件服务端代码，从 AppFileController 跟踪请求，HdfsConn 负责 HDFS 连接 |
+| reference/mycloud-admin-windows | 管理端实体与数据访问映射，参见 FileEntity 和 FileDao.xml |
+| schema.sql 和 demo.sql | 原库 21 张表的结构与虚构的文件元数据，无实际文件内容 |
+| demo | Spring Boot 2.5.1、JdbcTemplate 和 Vue 2.7.16，前端静态资源随应用打包，无需 Node.js |
+
+原系统的部署配置、外部预览服务和第三方凭据已移除。reference 无法独立启动完整集群。已验证范围限于本机只读查询，未联调 Hadoop、登录、上传、下载、分享和预览。示例未提供用户权限隔离，请仅在本机使用。
+
+## 本地示例安装与启动
 使用 JDK 8、Maven 3.9 和 MySQL 5.7。先在仓库根目录用 mysql --default-character-set=utf8 -u root -p 进入客户端。请使用全新的空库，替换下方口令。已有同名库时先换库名并同步修改连接参数。
 
 ~~~sql
@@ -36,60 +56,18 @@ java -jar target/drive-1.jar
 
 上面的 -MaskInput 适用于 PowerShell 7.1 及以上。浏览器打开 http://127.0.0.1:8080/ 。Ctrl+C 停止后执行 Remove-Item Env:SPRING_DATASOURCE_PASSWORD。端口冲突时在启动参数末尾追加 --server.port=8081。若首页提示读取失败，先检查 /api/files?parent=0 能否返回五条数据，再核对当前库、只读授权和连接端口。重复导入 demo.sql 会触发主键冲突。
 
-## 跟着八张图验证
+## 接口验证
 
-### 1. 从根目录进入
+Vue 页面调用 GET /api/files，Drive.java 使用参数化查询按 parent_id 查找直接子项，排除 is_valid=0 的记录，按 type 和 id 排序。返回字段为 id、title、type 和 size。
 
-![全部资料](docs/root.jpg)
+| 请求 | 预期结果 |
+| --- | --- |
+| /api/files?parent=0 | 四个目录和一份交付清单 |
+| /api/files?parent=1 | 春季系列四项，包含 38 KB 的尺码表，隐藏已作废的记录 15 |
+| /api/files?parent=2 | 秋季系列三项，同名尺码表为 62 KB |
+| /api/files?parent=4 | 空数组 |
 
-根节点用 parent_id=0 表示。四个目录排在交付清单之前，按 type 和 id 排序。文件行只展示元数据。
-
-### 2. 为什么少了一项
-
-![春季系列](docs/spring.jpg)
-
-春季下有五条记录。编号 15 的废弃版有效标记为 0，因此只显示四项。
-
-### 3. 换季后对照同名文件
-
-![秋季系列](docs/autumn.jpg)
-
-点击上方全部资料，再进入秋季。比较编号 12 和 21，分别是 38 KB 和 62 KB。名称相同，父目录不同，不能据此判定二进制内容是否重复。
-
-~~~sql
-SELECT id,parent_id,original_name,length FROM tb_file
-WHERE original_name='尺码表.xlsx' AND is_valid=1 ORDER BY id;
-~~~
-
-### 4. 只筛选当前层
-
-![春季搜索棉麻](docs/filter.jpg)
-
-输入棉麻，四项中保留 PDF 和 PNG。关键词由浏览器在当前结果集内匹配，没有递归查询子目录。
-
-### 5. 再进入一层
-
-![打样记录](docs/nested.jpg)
-
-清空搜索框，点击打样记录。此时 parent=11，首样反馈与二次改版的父节点相同。点击路径上的春季系列即可返回。
-
-### 6. 查看另一组资料
-
-![面料图库](docs/fabric.jpg)
-
-面料图库有三张 PNG 的记录。列表里的格式标签从名称后缀取得，不能用来校验文件真实类型。
-
-### 7. 有记录却搜不到
-
-![秋季未匹配](docs/none.jpg)
-
-秋季搜索棉麻显示 0 / 3。清空输入后恢复三条，无需重新请求数据库。
-
-### 8. 目录本身为空
-
-![待归档](docs/empty.jpg)
-
-待归档显示 0 / 0。若请求异常，页面会显示读取失败。可在 Drive.java 对照参数化查询，在 index.html 对照路径数组和过滤逻辑。
+若要验证目录隔离，在春季系列与秋季系列分别搜索“尺码表”。两个结果的记录 ID 应分别为 12 和 21。搜索只过滤当前目录，清空关键词即可恢复列表。
 
 ## 许可
 
